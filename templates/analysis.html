@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MySkillCoach — AI Analysis</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"/>
+</head>
+<body>
+
+<nav class="navbar">
+  <a href="/dashboard" class="brand">&#127919; MySkillCoach</a>
+  <div class="steps">
+    <a href="/upload"   class="step-pill done">&#10003; 1 · Upload</a>
+    <span class="text-muted">›</span>
+    <a href="/skills"   class="step-pill done">&#10003; 2 · Skills</a>
+    <span class="text-muted">›</span>
+    <span class="step-pill active">3 · Analysis</span>
+  </div>
+  <span class="navbar-user">
+    {{ username }} &nbsp;|&nbsp; <a href="/logout">Logout</a>
+  </span>
+</nav>
+
+<div class="container">
+
+  {% if api_key_missing %}
+    <div class="alert alert-warning">
+      <strong>Groq API key not set.</strong>
+      AI analysis unavailable. Set <code>GROQ_API_KEY</code> to enable it.
+    </div>
+  {% endif %}
+
+  <!-- Readiness Ring + Score -->
+  <div class="readiness-card">
+    <div class="score-section" style="justify-content:center">
+
+      <div class="ring-wrap">
+        <svg width="140" height="140" viewBox="0 0 140 140">
+          <circle class="ring-bg"   cx="70" cy="70" r="54"/>
+          <circle class="ring-fill" cx="70" cy="70" r="54"
+            stroke-dasharray="{{ circumference }}"
+            stroke-dashoffset="{{ circumference }}"
+            id="ringFill"/>
+        </svg>
+        <div class="ring-text">
+          <div class="ring-score" id="scoreCounter">0</div>
+          <div class="ring-label">%</div>
+        </div>
+      </div>
+
+      <div class="score-details">
+        <div class="readiness-label" style="margin-bottom:10px;text-align:left">
+          AI Readiness Score &mdash;
+          <strong style="color:var(--orange)">{{ career_goal }}</strong>
+        </div>
+        {% if assessment %}
+          <p style="color:var(--white);font-size:0.92rem;line-height:1.6;margin-bottom:14px">
+            {{ assessment }}
+          </p>
+        {% endif %}
+        {% if strengths %}
+          <div style="font-size:0.75rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px">
+            Your Strengths
+          </div>
+          <div class="strengths-list">
+            {% for s in strengths %}
+              <span class="strength-tag">{{ s }}</span>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Congratulations Banner (all skills matched) -->
+  {% if all_matched %}
+  <div class="congrats-card">
+    <div class="congrats-icon">&#127881;</div>
+    <div>
+      <div class="congrats-title">Congratulations — You're Ready for <span style="color:var(--emerald)">{{ career_goal }}</span>!</div>
+      <p class="congrats-sub">
+        All required skills are at <strong style="color:var(--emerald)">Met</strong> or
+        <strong style="color:var(--emerald)">Strong</strong> level.
+        Make sure you're confident in the soft skills and topic areas below to truly stand out.
+      </p>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Breakdown Table -->
+  <div class="card">
+    <h2>&#128203; Skill Breakdown</h2>
+    <table class="skill-table">
+      <thead>
+        <tr>
+          <th>Skill</th>
+          <th>Your Level</th>
+          <th>Required Level</th>
+          <th>Match %</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in breakdown %}
+        <tr>
+          <td style="font-weight:600;color:var(--label-text)">{{ item.skill }}</td>
+          <td style="color:var(--label-text)">{{ item.your_label }}</td>
+          <td><span class="badge badge-skill">{{ item.req_label }}</span></td>
+          <td>
+            <div class="pct-cell">
+              <div class="pct-bar-track">
+                <div class="pct-bar-fill color-{{ item.css }}"
+                     style="width:0%"
+                     data-target="{{ item.your_pct }}">
+                </div>
+              </div>
+              <span class="pct-label">{{ item.your_pct }}%</span>
+            </div>
+          </td>
+          <td>
+            <span class="badge badge-{{ item.css }}">
+              {% if item.status == 'Strong' %}&#8679; Strong
+              {% elif item.status == 'Met'  %}&#10003; Met
+              {% elif item.status == 'Missing' %}&#215; Missing
+              {% else %}&#9651; Gap{% endif %}
+            </span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Soft Skills Required -->
+  {% if soft_skills %}
+  <div class="card">
+    <h2>&#129309; Soft Skills for {{ career_goal }}</h2>
+    <p class="text-muted" style="font-size:0.88rem;margin-bottom:14px">
+      These interpersonal skills are highly valued for this role — develop them alongside your technical skills.
+    </p>
+    <div class="strengths-list">
+      {% for s in soft_skills %}
+        <span class="strength-tag" style="background:rgba(52,152,219,0.15);border-color:#3498db;color:#3498db">{{ s }}</span>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- What to Do Next -->
+  {% if all_matched and topics_to_review %}
+  <div class="card">
+    <h2>&#128218; Topics to Be Confident In</h2>
+    <p class="text-muted" style="font-size:0.88rem;margin-bottom:18px">
+      Since all your skills are matched, make sure you are solid on these topics per skill before your interviews.
+    </p>
+    <div style="overflow-x:auto">
+      <table class="skill-table">
+        <thead>
+          <tr>
+            <th style="width:25%">Skill</th>
+            <th>Key Topics to Be Confident In</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for skill, topics in topics_to_review.items() %}
+          <tr>
+            <td style="font-weight:700;color:var(--emerald)">{{ skill }}</td>
+            <td>
+              <ul style="margin:0;padding-left:16px;font-size:0.85rem;line-height:1.8">
+                {% for topic in topics %}
+                  <li>{{ topic }}</li>
+                {% endfor %}
+              </ul>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% elif resources %}
+  <div class="card">
+    <h2>&#127775; What to Do Next</h2>
+    <p class="text-muted" style="font-size:0.88rem;margin-bottom:18px">
+      For each skill gap, here are the key topics to learn, free platforms, and paid platforms.
+    </p>
+    <div style="overflow-x:auto">
+      <table class="skill-table">
+        <thead>
+          <tr>
+            <th style="width:18%">Skill</th>
+            <th style="width:34%">Key Topics to Cover</th>
+            <th style="width:28%">Free Platforms</th>
+            <th style="width:20%">Paid Platforms</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for skill, res in resources.items() %}
+          <tr>
+            <td style="font-weight:700;color:var(--orange)">{{ skill }}</td>
+            <td>
+              <ul style="margin:0;padding-left:16px;font-size:0.85rem;line-height:1.7">
+                {% for topic in res.topics %}
+                  <li>{{ topic }}</li>
+                {% endfor %}
+              </ul>
+            </td>
+            <td>
+              <ul style="margin:0;padding-left:0;list-style:none;font-size:0.85rem;line-height:1.8">
+                {% for fp in res.free_platforms %}
+                  <li>
+                    {% if fp.url %}
+                      <a href="{{ fp.url }}" target="_blank" rel="noopener" style="color:var(--orange)">{{ fp.name }} &rarr;</a>
+                    {% else %}
+                      {{ fp.name }}
+                    {% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            </td>
+            <td>
+              <ul style="margin:0;padding-left:0;list-style:none;font-size:0.85rem;line-height:1.8;color:var(--muted)">
+                {% for pp in res.paid_platforms %}
+                  <li>{{ pp }}</li>
+                {% endfor %}
+              </ul>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="action-row">
+    <a href="/skills" class="btn btn-outline">&#8249; Edit Skill Levels</a>
+    <a href="/upload" class="btn btn-primary" style="margin-left:auto">Analyze Another Resume</a>
+  </div>
+
+</div>
+
+<script>
+  const TARGET_SCORE  = {{ score }};
+  const CIRCUMFERENCE = {{ circumference }};
+  const DASH_OFFSET   = {{ dash_offset }};
+
+  // Animate score counter
+  let current = 0;
+  const counter = document.getElementById('scoreCounter');
+  const step = Math.max(TARGET_SCORE / 60, 1);
+  const interval = setInterval(() => {
+    current = Math.min(current + step, TARGET_SCORE);
+    counter.textContent = Math.round(current);
+    if (current >= TARGET_SCORE) clearInterval(interval);
+  }, 20);
+
+  // Animate ring
+  const ring = document.getElementById('ringFill');
+  if (ring) {
+    requestAnimationFrame(() => {
+      setTimeout(() => { ring.style.strokeDashoffset = DASH_OFFSET; }, 100);
+    });
+  }
+
+  // Animate table percentage bars
+  document.querySelectorAll('.pct-bar-fill').forEach(bar => {
+    setTimeout(() => { bar.style.width = bar.dataset.target + '%'; }, 200);
+  });
+</script>
+</body>
+</html>
