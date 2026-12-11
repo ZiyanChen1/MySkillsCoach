@@ -17,3 +17,6 @@ flask_session/
 # OS
 .DS_Store
 Thumbs.db
+
+# Uploaded resumes (personal data, created when the app runs)
+uploads/
