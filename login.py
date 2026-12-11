@@ -1,5 +1,6 @@
 import re
 import os
+import secrets
 import json
 import math
 import requests
@@ -17,7 +18,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 app = Flask(__name__)
-app.secret_key = os.environ.get('SECRET_KEY', 'myskillcoach-dev-secret')
+app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
+app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///myskillcoach.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
@@ -390,6 +392,12 @@ def inject_nav():
 
 # ── Routes ─────────────────────────────────────────────────────────────────────
 
+@app.errorhandler(413)
+def file_too_large(_error):
+    flash('The file is larger than 5 MB. Please upload a smaller resume.', 'error')
+    return redirect(url_for('upload'))
+
+
 @app.route('/check_username')
 def check_username():
     username = request.args.get('username', '').strip()
@@ -490,6 +498,8 @@ def upload():
 
     if request.method == 'POST':
         career_goal  = request.form.get('career_goal', '')
+        if career_goal not in CAREER_GOALS:
+            career_goal = ''
         file         = request.files.get('resume')
         import io
         fname        = (file.filename or '').lower()
@@ -506,7 +516,9 @@ def upload():
                 saved_path = p
                 break
 
-        if not new_file and not saved_path:
+        if not career_goal:
+            error = 'Please choose a career goal from the list.'
+        elif not new_file and not saved_path:
             error = 'Please upload a resume (PDF or Word).'
         elif new_file and not (fname.endswith('.pdf') or fname.endswith('.docx')):
             error = 'Only PDF (.pdf) and Word (.docx) files are supported.'
@@ -651,6 +663,8 @@ def preview_resume():
 @app.route('/resume/convert', methods=['POST'])
 def convert_resume():
     """Convert an uploaded DOCX to HTML for client-side preview (no save)."""
+    if 'user_id' not in session:
+        return '', 403
     file = request.files.get('file')
     if not file:
         return '', 400
@@ -842,4 +856,4 @@ def logout():
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()
-    app.run(debug=True)
+    app.run(debug=os.environ.get('FLASK_DEBUG') == '1')
