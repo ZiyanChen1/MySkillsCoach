@@ -191,10 +191,12 @@ def fetch_jsearch_descriptions(job_title, num=5):
     try:
         headers = {'X-RapidAPI-Key': JSEARCH_API_KEY,
                    'X-RapidAPI-Host': 'jsearch.p.rapidapi.com'}
-        resp = requests.get('https://jsearch.p.rapidapi.com/search',
+        resp = requests.get('https://jsearch.p.rapidapi.com/search-v2',
                             headers=headers, params=params, timeout=10)
         resp.raise_for_status()
-        data = resp.json().get('data', [])
+        # search-v2 nests the postings: {"data": {"jobs": [...], "cursor": "..."}}
+        data = (resp.json().get('data') or {}).get('jobs') or []
+        print(f'[JSearch RapidAPI] OK, {len(data)} live job postings found')
         if data:
             return _extract_descriptions(data[:num])
     except Exception as e:
@@ -221,7 +223,7 @@ def _extract_descriptions(jobs):
         parts = []
         if job.get('job_description'):
             parts.append(job['job_description'][:2000])
-        quals = job.get('job_highlights', {}).get('Qualifications', [])
+        quals = (job.get('job_highlights') or {}).get('Qualifications', [])
         if quals:
             parts.append('Qualifications:\n' + '\n'.join(quals))
         if job.get('job_required_skills'):
@@ -281,7 +283,7 @@ def get_required_skills(job_title):
         )
 
     response = client.chat.completions.create(
-        model='llama-3.3-70b-versatile',
+        model='openai/gpt-oss-120b',
         messages=[{'role': 'user', 'content': prompt}],
         temperature=0.4,
     )
@@ -331,7 +333,7 @@ Return ONLY a valid JSON object with these exact keys:
 Only include gap skills in "resources". Free platforms: YouTube, freeCodeCamp, Coursera (audit), Khan Academy, official docs, roadmap.sh, W3Schools.
 No markdown — only valid JSON."""
     response = client.chat.completions.create(
-        model='llama-3.3-70b-versatile',
+        model='openai/gpt-oss-120b',
         messages=[{'role': 'user', 'content': prompt}],
         temperature=0.3,
     )
